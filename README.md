@@ -8,9 +8,10 @@ A mobile-first, offline-capable biathlon timer built with React, TypeScript, and
 - Participant cards with individual start, finish, split, shooting, and target-wait controls.
 - Official elapsed time subtracts recorded target-wait periods; raw elapsed, wait, shooting, and split times remain available.
 - Configurable shooting-bout count per race.
+- Explicitly end a race and review a sorted final results list.
 - Requests a screen wake lock during an active race when the browser supports it.
 - Swedish and English interface.
-- Export a race and its timing detail as JSON.
+- Import or export a race and its results as JSON.
 - PWA service worker for offline use after the first visit/install.
 
 ## Run locally
