@@ -2,3 +2,5 @@ node_modules/
 dist/
 .DS_Store
 *.tsbuildinfo
+.local-build-number
+src/build-info.ts

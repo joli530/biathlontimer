@@ -8,6 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: false,
       includeAssets: ['biathlon-mark.svg'],
       manifest: {
         name: 'Nordic Split — Biathlon Timer',

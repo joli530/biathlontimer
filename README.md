@@ -13,6 +13,8 @@ A mobile-first, offline-capable biathlon timer built with React, TypeScript, and
 - Swedish and English interface.
 - Import or export a race and its results as JSON.
 - PWA service worker for offline use after the first visit/install.
+- Manual app refresh control to check for and activate the latest service-worker build.
+- Shows the app version and build number; each GitHub Actions build increments the build number.
 
 ## Run locally
 

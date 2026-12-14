@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, Archive, Bell, Check, ChevronDown, CircleStop, Clock3, Download,
-  FileUp, Flag, Languages, Medal, Pause, Play, Plus, Radio, RotateCcw, Target,
+  FileUp, Flag, Languages, Medal, Pause, Play, Plus, Radio, RefreshCw, RotateCcw, Target,
   TimerReset, Trash2, Trophy, UserRound, X,
 } from 'lucide-react';
+import { updateServiceWorker } from './pwa';
+import { APP_VERSION, BUILD_NUMBER } from './build-info';
 
 type RaceMode = 'interval' | 'mass';
 type WaitPeriod = { startedAt: number; endedAt: number | null };
@@ -54,6 +56,7 @@ const copy = {
     endRace: 'End race', confirmEndRace: 'End this race now? Active participants will be marked finished.',
     results: 'Final results', place: 'Place', officialTime: 'Official time', raceEnded: 'Race ended', noResults: 'No participants have a recorded start.',
     importSuccess: 'Race and results imported.', importError: 'That file is not a valid race export.',
+    refreshApp: 'Force refresh app', refreshingApp: 'Refreshing app…',
     delete: 'Delete race', confirmDelete: 'Delete this race and all its results?', language: 'Language',
     intervalMode: 'INTERVAL START', massMode: 'MASS START', live: 'LIVE', allDone: 'All participants finished',
     targetAvailable: 'Target available', activeWait: 'Wait running', activeShoot: 'Shooting running',
@@ -76,6 +79,7 @@ const copy = {
     endRace: 'Avsluta tävling', confirmEndRace: 'Avsluta tävlingen nu? Deltagare som är ute i spåret markeras i mål.',
     results: 'Slutresultat', place: 'Placering', officialTime: 'Officiell tid', raceEnded: 'Tävlingen avslutad', noResults: 'Inga deltagare har startat.',
     importSuccess: 'Tävling och resultat importerade.', importError: 'Filen innehåller ingen giltig tävling.',
+    refreshApp: 'Tvinga uppdatering', refreshingApp: 'Uppdaterar appen…',
     delete: 'Ta bort tävling', confirmDelete: 'Ta bort tävlingen och alla resultat?', language: 'Språk',
     intervalMode: 'INTERVALLSTART', massMode: 'MASSTART', live: 'PÅGÅR', allDone: 'Alla deltagare i mål',
     targetAvailable: 'Tavlan ledig', activeWait: 'Väntan pågår', activeShoot: 'Skjutning pågår',
@@ -199,6 +203,7 @@ export default function App() {
   const [shootingCount, setShootingCount] = useState(2);
   const [draftName, setDraftName] = useState('');
   const [draftBib, setDraftBib] = useState('');
+  const [refreshingApp, setRefreshingApp] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
   const t = copy[language];
   const selectedRace = useMemo(() => races.find((race) => race.id === selectedRaceId) ?? null, [races, selectedRaceId]);
@@ -448,6 +453,20 @@ export default function App() {
     }));
   }
 
+  async function forceRefreshApp() {
+    if (refreshingApp) return;
+    setRefreshingApp(true);
+    try {
+      const registration = await navigator.serviceWorker?.getRegistration();
+      await registration?.update();
+      await updateServiceWorker(true);
+    } catch {
+      // Reload even if service-worker update checks are unavailable.
+    } finally {
+      window.location.reload();
+    }
+  }
+
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -456,6 +475,9 @@ export default function App() {
           <span className="brand-name">nordic<span>split</span></span>
         </a>
         <div className="header-actions">
+          <button className="import-button refresh-button" onClick={() => void forceRefreshApp()} disabled={refreshingApp} aria-label={t.refreshApp} title={t.refreshApp}>
+            <RefreshCw size={17} className={refreshingApp ? 'refresh-spinning' : ''} /><span>{refreshingApp ? t.refreshingApp : t.refreshApp}</span>
+          </button>
           <button className="import-button" onClick={() => importInput.current?.click()} aria-label={t.importRace} title={t.importRace}>
             <FileUp size={17} /><span>{t.importRace}</span>
           </button>
@@ -641,6 +663,8 @@ export default function App() {
           <div className="sidebar-foot">NORDIC SPLIT <span>·</span> {new Date().getFullYear()}</div>
         </aside>
       </div>
+
+      <footer className="app-footer">NORDIC SPLIT <span>·</span> v{APP_VERSION} <span>·</span> build {BUILD_NUMBER}</footer>
 
       {showNewRace && (
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowNewRace(false); }}>
