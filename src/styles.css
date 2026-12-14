@@ -19,6 +19,7 @@
 html { min-width: 320px; background: #101a16; }
 body { margin: 0; min-width: 320px; min-height: 100vh; overflow-x: hidden; background: radial-gradient(ellipse at 77% 6%, rgba(52, 94, 65, .16), transparent 38%), #101a16; }
 button, input, select { font: inherit; }
+input, select, textarea { font-size: 16px; }
 button { color: inherit; }
 button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
 button:disabled { opacity: .4; cursor: not-allowed; }
@@ -250,68 +251,103 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 }
 
 @media (max-width: 700px) {
-  .app-shell { width: 100%; padding: 0 15px calc(30px + env(safe-area-inset-bottom)); overflow-x: clip; }
-  .topbar { height: 62px; }
-  .brand-mark { width: 31px; height: 31px; }
-  .header-actions { gap: 7px; }
-  .import-button { width: 38px; min-height: 38px; padding: 0; }
+  .input-wrap input, .form-label > input, .form-label > select { font-size: 16px; }
+  .app-shell { width: 100%; padding: 0 12px calc(22px + env(safe-area-inset-bottom)); overflow-x: clip; }
+  .topbar { height: 54px; }
+  .brand { gap: 8px; }
+  .brand-mark { width: 29px; height: 29px; }
+  .brand-name { font-size: 14px; }
+  .header-actions { gap: 5px; }
+  .import-button { width: 34px; min-height: 34px; padding: 0; }
+  .language-switch { height: 34px; gap: 5px; padding: 0 8px; }
+  .language-switch svg:first-child { width: 15px; }
+  .language-switch svg:last-child { width: 12px; }
   .import-button span { display: none; }
-  .hero { min-height: 176px; }
-  .hero-copy { padding: 20px 0; }
-  .hero h1 { font-size: 40px; letter-spacing: -2px; }
-  .hero p { max-width: 240px; font-size: 12px; }
-  .hero-art { right: -110px; top: -15px; opacity: .67; transform: scale(.75); }
-  .content-grid { display: flex; flex-direction: column; gap: 27px; padding-top: 21px; }
+  .hero { min-height: 145px; }
+  .hero-copy { padding: 15px 0 17px; }
+  .eyebrow { font-size: 9px; }
+  .hero h1 { margin-top: 9px; font-size: 35px; letter-spacing: -1.8px; }
+  .hero p { max-width: 220px; margin-top: 8px; font-size: 11px; }
+  .hero-art { right: -125px; top: -30px; opacity: .55; transform: scale(.66); }
+  .content-grid { display: flex; flex-direction: column; gap: 18px; padding-top: 14px; }
   .main-column, .sidebar { width: 100%; }
   .sidebar { position: static; order: -1; display: flex; flex-direction: column; }
-  .new-race-button { margin-bottom: 15px; }
-  .archive-heading { padding-bottom: 8px; }
+  .new-race-button { min-height: 38px; margin-bottom: 10px; }
+  .archive-heading { padding-bottom: 6px; }
   .race-archive { display: flex; overflow-x: auto; gap: 7px; padding: 8px 1px 3px; scrollbar-width: none; }
   .race-archive::-webkit-scrollbar { display: none; }
   .archive-item { min-width: 205px; max-width: 250px; flex: 0 0 auto; border-color: var(--line); background: rgba(255,255,255,.018); }
   .archive-selected { border-color: rgba(215,245,106,.22); background: rgba(215,245,106,.055); }
   .offline-note, .sidebar-foot { display: none; }
   .app-footer { padding-top: 4px; text-align: center; }
-  .race-heading h2 { font-size: 22px; }
-  .race-meta { flex-wrap: wrap; column-gap: 10px; row-gap: 5px; }
-  .race-banner { gap: 10px; }
+  .race-heading { margin-bottom: 12px; }
+  .race-heading h2 { margin: 3px 0 6px; font-size: 20px; }
+  .race-meta { flex-wrap: wrap; column-gap: 8px; row-gap: 3px; font-size: 10px; }
+  .race-tools .icon-button { width: 34px; height: 34px; }
+  .race-banner { min-height: 48px; gap: 7px; padding: 7px 10px; margin-bottom: 10px; }
+  .banner-status { gap: 7px; font-size: 11px; }
+  .race-clock { font-size: 11px; }
+  .button-end-race, .button-start-race { min-height: 32px; padding: 0 8px; font-size: 9px; }
+  .banner-hint { font-size: 10px; }
   .banner-hint { flex-basis: 100%; margin-left: 16px; }
   .button-start-race { margin-left: auto; }
-  .participant-card { padding: 14px 13px 12px; }
+  .participant-list { gap: 9px; }
+  .participant-card { padding: 11px 10px 9px; border-radius: 12px; }
+  .participant-topline { min-height: 31px; }
   .participant-identity { min-width: 0; }
+  .participant-identity { gap: 8px; }
+  .bib-number { width: 31px; height: 31px; border-radius: 8px; font-size: 11px; }
+  .participant-identity h3 { font-size: 13px; }
+  .participant-state { font-size: 9px; }
   .participant-identity > div { min-width: 0; }
   .participant-identity h3 { overflow-wrap: anywhere; }
-  .time-strip { gap: 6px; }
-  .time-strip > div + div { padding-left: 8px; }
-  .time-strip span { font-size: 8px; letter-spacing: .045em; }
-  .time-strip strong, .time-strip b { font-size: 13px; }
-  .time-strip .primary-time strong { font-size: 17px; }
-  .time-strip .time-detail b { font-size: 11px; }
-  .card-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .card-actions .button { width: 100%; min-height: 43px; flex-direction: column; gap: 3px; padding: 4px 2px; font-size: 9px; }
-  .card-actions .button svg { width: 16px; height: 16px; }
-  .card-actions .action-wide { grid-column: 1 / -1; flex-direction: row; min-height: 44px; font-size: 12px; }
-  .card-actions .finish-stamp, .card-actions .mass-ready { grid-column: 1 / -1; min-height: 37px; }
-  .add-participant { padding: 13px; }
+  .time-strip { gap: 4px; padding: 9px 0 8px; margin-top: 8px; }
+  .time-strip > div + div { padding-left: 6px; }
+  .time-strip span { font-size: 7px; letter-spacing: .025em; }
+  .time-strip strong, .time-strip b { font-size: 12px; }
+  .time-strip .primary-time strong { font-size: 15px; }
+  .time-strip .time-detail b { font-size: 10px; }
+  .participant-stats { padding: 6px 0 7px; }
+  .stat-title { min-height: 18px; font-size: 9px; }
+  .stat-title > svg { width: 12px; height: 12px; }
+  .hit-summary { margin: 2px 0 5px 19px; font-size: 9px; }
+  .shooting-round { gap: 7px; padding: 4px 0 2px 18px; }
+  .shooting-round-label { min-width: 56px; font-size: 8px; }
+  .shot-targets { gap: 5px; }
+  .shot-target { width: 29px; height: 29px; }
+  .card-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding-top: 7px; }
+  .card-actions .button { width: 100%; min-height: 38px; flex-direction: row; gap: 5px; padding: 3px 4px; font-size: 9px; }
+  .card-actions .button svg { width: 14px; height: 14px; }
+  .card-actions .action-wide { grid-column: 1 / -1; flex-direction: row; min-height: 38px; font-size: 11px; }
+  .card-actions .finish-stamp, .card-actions .mass-ready { grid-column: 1 / -1; min-height: 30px; }
+  .participant-event-menu { margin-top: 5px; }
+  .participant-event-menu summary { min-height: 31px; font-size: 9px; }
+  .add-participant { margin-top: 10px; padding: 10px; }
   .add-fields { display: grid; grid-template-columns: minmax(0, 1fr) 62px; }
-  .add-button { grid-column: 1 / -1; }
+  .add-button { grid-column: 1 / -1; min-height: 36px; }
   .add-button span { display: inline; }
-  .welcome-card { min-height: 290px; padding: 25px; }
-  .results-panel { padding: 14px 12px; }
-  .result-row { gap: 8px; }
-  .result-time { font-size: 12px; }
-  .shot-targets { gap: 6px; }
-  .shot-target { width: 34px; height: 34px; }
-  .result-detail-grid { padding-left: 35px; }
-  .timeline-list li { grid-template-columns: 52px 7px minmax(0, 1fr); gap: 6px; }
+  .welcome-card { min-height: 245px; padding: 20px; }
+  .results-panel { margin-top: 10px; padding: 11px 9px; }
+  .results-heading { gap: 8px; padding-bottom: 10px; }
+  .results-icon { width: 30px; height: 30px; }
+  .results-heading h3 { font-size: 16px; }
+  .result-row { gap: 7px; padding: 9px 1px; }
+  .result-place { width: 24px; height: 24px; }
+  .result-name strong { font-size: 11px; }
+  .result-time { font-size: 11px; }
+  .result-detail-grid { gap: 5px; padding: 0 0 9px 31px; }
+  .result-segment { min-width: 68px; gap: 2px; padding: 5px 6px; }
+  .timeline-list li { min-height: 26px; grid-template-columns: 48px 6px minmax(0, 1fr); gap: 5px; font-size: 9px; }
 }
 
 @media (max-width: 380px) {
-  .app-shell { padding-right: 10px; padding-left: 10px; }
+  .app-shell { padding-right: 8px; padding-left: 8px; }
   .time-strip { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) minmax(0, .95fr); }
   .time-strip .primary-time strong { font-size: 15px; }
   .time-strip .time-detail b { font-size: 10px; }
-  .participant-card { padding-right: 10px; padding-left: 10px; }
+  .participant-card { padding-right: 8px; padding-left: 8px; }
+  .shot-targets { gap: 4px; }
+  .shot-target { width: 27px; height: 27px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
