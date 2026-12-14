@@ -1,30 +1,49 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, Archive, Bell, Check, ChevronDown, CircleStop, Clock3, Download,
-  FileUp, Flag, Languages, Medal, Pause, Play, Plus, Radio, RefreshCw, RotateCcw, Target,
-  TimerReset, Trash2, Trophy, UserRound, X,
+  FileUp, History, Languages, Medal, MoreHorizontal, Pause, Play, Plus, Radio, RefreshCw, RotateCcw, Target,
+  TimerReset, Trash2, Trophy, Undo2, UserRound, X,
 } from 'lucide-react';
 import { updateServiceWorker } from './pwa';
 import { APP_VERSION, BUILD_NUMBER } from './build-info';
 
 type RaceMode = 'interval' | 'mass';
 type WaitPeriod = { startedAt: number; endedAt: number | null };
-type Shooting = { startedAt: number; endedAt: number | null };
+type Shooting = { startedAt: number; endedAt: number | null; hits: boolean[] };
+type ParticipantSnapshot = {
+  scheduledStartAt: number | null;
+  startAt: number | null;
+  finishAt: number | null;
+  waits: WaitPeriod[];
+  shootings: Shooting[];
+};
+type ParticipantEventType = 'start' | 'shooting-start' | 'shooting-end' | 'shot' | 'wait-start' | 'wait-end' | 'finish';
+type ParticipantEvent = {
+  id: string;
+  type: ParticipantEventType;
+  at: number;
+  shootingIndex?: number;
+  shotIndex?: number;
+  hit?: boolean;
+  before: ParticipantSnapshot;
+};
 type Participant = {
   id: string;
   name: string;
   bib: string;
+  scheduledStartAt: number | null;
   startAt: number | null;
   finishAt: number | null;
-  splits: number[];
   waits: WaitPeriod[];
   shootings: Shooting[];
+  events: ParticipantEvent[];
 };
 type Race = {
   id: string;
   name: string;
   mode: RaceMode;
   shootingCount: number;
+  intervalSeconds: number;
   createdAt: number;
   startedAt: number | null;
   endedAt: number | null;
@@ -40,21 +59,23 @@ type ScreenWakeLock = {
 
 const STORAGE_KEY = 'nordic-split-races-v1';
 const LANGUAGE_KEY = 'nordic-split-language';
+let sharedAudioContext: AudioContext | null = null;
 
 const copy = {
   en: {
     eyebrow: 'RACE CONTROL · FIELD TIMER', title: 'Nordic Split', subtitle: 'Every lap. Every second. All yours.',
     newRace: 'New race', raceName: 'Race name', raceNamePlaceholder: 'e.g. Club championship', format: 'Start format',
-    interval: 'Interval', mass: 'Mass start', shootingCount: 'Shooting bouts', shootings: 'shooting bouts', participants: 'Participants',
+    interval: 'Interval', mass: 'Mass start', shootingCount: 'Shooting bouts', shootings: 'shooting bouts', participants: 'Participants', intervalSeconds: 'Start interval (seconds)',
     participantName: 'Participant name', bib: 'Bib', addParticipant: 'Add participant', createRace: 'Create race',
     cancel: 'Cancel', startRace: 'Start race', startMass: 'Start mass start', intervalHint: 'Start each participant from their own card.',
     ready: 'Ready to race', running: 'Race in progress', finished: 'Finished', noParticipants: 'Add at least one participant to start.',
-    start: 'Start', stop: 'Finish', split: 'Split', shooting: 'Shooting', beginShooting: 'Start shooting', endShooting: 'End shooting',
+    start: 'Start', stop: 'Finish', shooting: 'Shooting', beginShooting: 'Start shooting', endShooting: 'End shooting',
     wait: 'Target wait', beginWait: 'Start wait', endWait: 'End wait', total: 'Official time', elapsed: 'Elapsed',
-    waitDeducted: 'wait deducted', shootingTime: 'Shooting time', splitsLabel: 'Splits', shot: 'Shot',
+    waitDeducted: 'wait deducted', shootingTime: 'Shooting time', shot: 'Shot', hits: 'Hits', hitsTotal: 'Total hits', misses: 'Misses',
+    leg: 'Ski leg', waitTime: 'Wait', startCountdown: 'Start in',
     noRaces: 'No races saved yet', savedRaces: 'Saved races', recent: 'Race archive', export: 'Export JSON', importRace: 'Import JSON',
     endRace: 'End race', confirmEndRace: 'End this race now? Active participants will be marked finished.',
-    results: 'Final results', place: 'Place', officialTime: 'Official time', raceEnded: 'Race ended', noResults: 'No participants have a recorded start.',
+    results: 'Final results', place: 'Place', officialTime: 'Official time', raceEnded: 'Race ended', noResults: 'No participants have a recorded start.', timeline: 'Race timeline',
     importSuccess: 'Race and results imported.', importError: 'That file is not a valid race export.',
     refreshApp: 'Force refresh app', refreshingApp: 'Refreshing app…',
     delete: 'Delete race', confirmDelete: 'Delete this race and all its results?', language: 'Language',
@@ -64,20 +85,26 @@ const copy = {
     editHint: 'You can add participants before the race starts.', resume: 'Resume race', deleteParticipant: 'Remove participant',
     resetRace: 'Reset race', resetConfirm: 'Reset all times and return participants to ready?', saveResults: 'Save results',
     offlineReady: 'Offline ready', savedOnDevice: 'Saved on this device',
+    shootingTargets: 'Targets — tap each shot to mark a hit', undo: 'Event history',
+    undoLast: 'Undo last event', noEvents: 'No events recorded yet.', eventStart: 'Started', eventFinish: 'Finished',
+    eventShootingStart: 'Started shooting', eventShootingEnd: 'Ended shooting', eventShotHit: 'Hit', eventShotMiss: 'Miss',
+    eventWaitStart: 'Started target wait', eventWaitEnd: 'Ended target wait',
+    undoConfirm: 'Undo the most recent event for this participant?',
   },
   sv: {
     eyebrow: 'TÄVLINGSLEDNING · FÄLTTIMER', title: 'Nordic Split', subtitle: 'Varje varv. Varje sekund. Helt ditt.',
     newRace: 'Ny tävling', raceName: 'Tävlingsnamn', raceNamePlaceholder: 't.ex. Klubbmästerskap', format: 'Startformat',
-    interval: 'Intervall', mass: 'Masstart', shootingCount: 'Skjutningar', shootings: 'skjutningar', participants: 'Deltagare',
+    interval: 'Intervall', mass: 'Masstart', shootingCount: 'Skjutningar', shootings: 'skjutningar', participants: 'Deltagare', intervalSeconds: 'Startintervall (sekunder)',
     participantName: 'Deltagarens namn', bib: 'Nr', addParticipant: 'Lägg till deltagare', createRace: 'Skapa tävling',
     cancel: 'Avbryt', startRace: 'Starta tävling', startMass: 'Starta masstart', intervalHint: 'Starta varje deltagare från sitt eget kort.',
     ready: 'Redo att starta', running: 'Tävlingen pågår', finished: 'Målgång', noParticipants: 'Lägg till minst en deltagare för att starta.',
-    start: 'Starta', stop: 'Mål', split: 'Mellantid', shooting: 'Skjutning', beginShooting: 'Starta skjutning', endShooting: 'Avsluta skjutning',
+    start: 'Starta', stop: 'Mål', shooting: 'Skjutning', beginShooting: 'Starta skjutning', endShooting: 'Avsluta skjutning',
     wait: 'Väntan på tavla', beginWait: 'Starta väntan', endWait: 'Avsluta väntan', total: 'Officiell tid', elapsed: 'Förfluten tid',
-    waitDeducted: 'väntan avräknad', shootingTime: 'Skjuttid', splitsLabel: 'Mellantider', shot: 'Skjutning',
+    waitDeducted: 'väntan avräknad', shootingTime: 'Skjuttid', shot: 'Skjutning', hits: 'Träff', hitsTotal: 'Totalt antal träff', misses: 'Bom',
+    leg: 'Skidsträcka', waitTime: 'Väntan', startCountdown: 'Start om',
     noRaces: 'Inga sparade tävlingar', savedRaces: 'Sparade tävlingar', recent: 'Tävlingsarkiv', export: 'Exportera JSON', importRace: 'Importera JSON',
     endRace: 'Avsluta tävling', confirmEndRace: 'Avsluta tävlingen nu? Deltagare som är ute i spåret markeras i mål.',
-    results: 'Slutresultat', place: 'Placering', officialTime: 'Officiell tid', raceEnded: 'Tävlingen avslutad', noResults: 'Inga deltagare har startat.',
+    results: 'Slutresultat', place: 'Placering', officialTime: 'Officiell tid', raceEnded: 'Tävlingen avslutad', noResults: 'Inga deltagare har startat.', timeline: 'Tidslinje',
     importSuccess: 'Tävling och resultat importerade.', importError: 'Filen innehåller ingen giltig tävling.',
     refreshApp: 'Tvinga uppdatering', refreshingApp: 'Uppdaterar appen…',
     delete: 'Ta bort tävling', confirmDelete: 'Ta bort tävlingen och alla resultat?', language: 'Språk',
@@ -87,6 +114,11 @@ const copy = {
     editHint: 'Du kan lägga till deltagare innan tävlingen startar.', resume: 'Återuppta tävling', deleteParticipant: 'Ta bort deltagare',
     resetRace: 'Nollställ tävling', resetConfirm: 'Nollställa alla tider och återställa deltagarna?', saveResults: 'Spara resultat',
     offlineReady: 'Fungerar offline', savedOnDevice: 'Sparas på enheten',
+    shootingTargets: 'Tavlor — tryck för att markera träff', undo: 'Händelselogg',
+    undoLast: 'Ångra senaste händelsen', noEvents: 'Inga händelser registrerade.', eventStart: 'Startade', eventFinish: 'Gick i mål',
+    eventShootingStart: 'Påbörjade skjutning', eventShootingEnd: 'Avslutade skjutning', eventShotHit: 'Träff', eventShotMiss: 'Bom',
+    eventWaitStart: 'Började vänta på tavla', eventWaitEnd: 'Avslutade tavleväntan',
+    undoConfirm: 'Ångra den senaste händelsen för deltagaren?',
   },
 } satisfies Record<Language, Record<string, string>>;
 
@@ -104,6 +136,10 @@ function formatTime(milliseconds: number, tenths = true) {
   return `${hours ? `${hours}:` : ''}${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}${fraction}`;
 }
 
+function formatCountdown(millisecondsUntilStart: number) {
+  return millisecondsUntilStart > 0 ? `−${formatTime(millisecondsUntilStart)}` : formatTime(0);
+}
+
 function completedDuration(periods: Array<{ startedAt: number; endedAt: number | null }>, now: number) {
   return periods.reduce((sum, item) => sum + Math.max(0, (item.endedAt ?? now) - item.startedAt), 0);
 }
@@ -114,25 +150,90 @@ function officialElapsed(participant: Participant, now: number) {
   return Math.max(0, end - participant.startAt - completedDuration(participant.waits, now));
 }
 
+function durationExcludingWait(participant: Participant, start: number, end: number) {
+  const duration = Math.max(0, end - start);
+  const waitOverlap = participant.waits.reduce((sum, wait) => {
+    const waitEnd = wait.endedAt ?? end;
+    return sum + Math.max(0, Math.min(end, waitEnd) - Math.max(start, wait.startedAt));
+  }, 0);
+  return Math.max(0, duration - waitOverlap);
+}
+
+function totalHits(participant: Participant) {
+  return participant.shootings.reduce((sum, shooting) => sum + shooting.hits.filter(Boolean).length, 0);
+}
+
+function shootingDuration(participant: Participant, now: number) {
+  return participant.shootings.reduce((sum, shooting) => sum + durationExcludingWait(participant, shooting.startedAt, shooting.endedAt ?? now), 0);
+}
+
+function participantSnapshot(participant: Participant): ParticipantSnapshot {
+  return {
+    scheduledStartAt: participant.scheduledStartAt,
+    startAt: participant.startAt,
+    finishAt: participant.finishAt,
+    waits: participant.waits.map((wait) => ({ ...wait })),
+    shootings: participant.shootings.map((shooting) => ({ ...shooting, hits: [...shooting.hits] })),
+  };
+}
+
+function addParticipantEvent(
+  participant: Participant,
+  type: ParticipantEventType,
+  at: number,
+  metadata: Pick<ParticipantEvent, 'shootingIndex' | 'shotIndex' | 'hit'> = {},
+): ParticipantEvent[] {
+  return [...participant.events, { id: makeId(), type, at, ...metadata, before: participantSnapshot(participant) }];
+}
+
+function eventText(event: ParticipantEvent, t: Record<string, string>) {
+  switch (event.type) {
+    case 'start': return t.eventStart;
+    case 'finish': return t.eventFinish;
+    case 'shooting-start': return `${t.eventShootingStart} ${event.shootingIndex! + 1}`;
+    case 'shooting-end': return `${t.eventShootingEnd} ${event.shootingIndex! + 1}`;
+    case 'shot': return `${t.shot} ${event.shotIndex! + 1}: ${event.hit ? t.eventShotHit : t.eventShotMiss}`;
+    case 'wait-start': return t.eventWaitStart;
+    case 'wait-end': return t.eventWaitEnd;
+  }
+}
+
+function getRaceSegments(participant: Participant, endAt: number, t: Record<string, string>) {
+  if (!participant.startAt) return [];
+  const segments: Array<{ label: string; duration: number }> = [];
+  const shootings = [...participant.shootings].sort((a, b) => a.startedAt - b.startedAt);
+  let cursor = participant.startAt;
+  shootings.forEach((shooting, index) => {
+    segments.push({ label: `${t.leg} ${index + 1}`, duration: durationExcludingWait(participant, cursor, shooting.startedAt) });
+    const shootingEnd = shooting.endedAt ?? endAt;
+    segments.push({ label: `${t.shooting} ${index + 1}`, duration: durationExcludingWait(participant, shooting.startedAt, shootingEnd) });
+    cursor = shootingEnd;
+  });
+  segments.push({ label: `${t.leg} ${shootings.length + 1}`, duration: durationExcludingWait(participant, cursor, endAt) });
+  return segments;
+}
+
 function playStartBeep() {
   try {
     const AudioContextClass = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioContextClass) return;
-    const context = new AudioContextClass();
-    const start = context.currentTime;
-    [0, 0.22, 0.44].forEach((offset, index) => {
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.type = 'sine';
-      oscillator.frequency.value = index === 2 ? 1046 : 784;
-      gain.gain.setValueAtTime(0.0001, start + offset);
-      gain.gain.exponentialRampToValueAtTime(0.18, start + offset + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + 0.13);
-      oscillator.connect(gain).connect(context.destination);
-      oscillator.start(start + offset);
-      oscillator.stop(start + offset + 0.14);
-    });
-    window.setTimeout(() => void context.close(), 900);
+    sharedAudioContext ??= new AudioContextClass();
+    const context = sharedAudioContext;
+    void context.resume().then(() => {
+      const start = context.currentTime;
+      [0, 0.22, 0.44].forEach((offset, index) => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = 'sine';
+        oscillator.frequency.value = index === 2 ? 1046 : 784;
+        gain.gain.setValueAtTime(0.0001, start + offset);
+        gain.gain.exponentialRampToValueAtTime(0.18, start + offset + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + 0.13);
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start(start + offset);
+        oscillator.stop(start + offset + 0.14);
+      });
+    }).catch(() => undefined);
   } catch {
     // Audio is optional; timing still works if browser audio is unavailable.
   }
@@ -141,7 +242,23 @@ function playStartBeep() {
 function loadRaces(): Race[] {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? JSON.parse(saved) as Race[] : [];
+    if (!saved) return [];
+    const stored: unknown = JSON.parse(saved);
+    if (!Array.isArray(stored)) return [];
+    return stored.filter(isRecord).map((race) => ({
+      ...race,
+      intervalSeconds: Number.isFinite(race.intervalSeconds) ? Number(race.intervalSeconds) : 60,
+      participants: Array.isArray(race.participants) ? race.participants.filter(isRecord).map((participant) => ({
+        ...participant,
+        scheduledStartAt: typeof participant.scheduledStartAt === 'number' ? participant.scheduledStartAt : null,
+        waits: Array.isArray(participant.waits) ? participant.waits : [],
+        shootings: Array.isArray(participant.shootings) ? participant.shootings.map((shooting) => isRecord(shooting) ? {
+          ...shooting,
+          hits: Array.isArray(shooting.hits) ? shooting.hits.slice(0, 5).map(Boolean).concat(Array(Math.max(0, 5 - shooting.hits.length)).fill(false)) : Array(5).fill(false),
+        } : shooting) : [],
+        events: Array.isArray(participant.events) ? participant.events : [],
+      })) : [],
+    })) as unknown as Race[];
   } catch {
     return [];
   }
@@ -156,6 +273,8 @@ function normalizeImportedRace(value: unknown): Race | null {
   if (value.mode !== 'interval' && value.mode !== 'mass') return null;
   const shootingCount = Number(value.shootingCount);
   if (!Number.isInteger(shootingCount) || shootingCount < 1 || shootingCount > 6) return null;
+  const intervalSeconds = Number(value.intervalSeconds ?? 60);
+  if (!Number.isFinite(intervalSeconds) || intervalSeconds < 1 || intervalSeconds > 3600) return null;
   const finiteOrNull = (input: unknown): number | null => typeof input === 'number' && Number.isFinite(input) ? input : null;
   const periods = (input: unknown): WaitPeriod[] => Array.isArray(input)
     ? input.filter(isRecord).flatMap((period) => {
@@ -164,19 +283,53 @@ function normalizeImportedRace(value: unknown): Race | null {
       return startedAt === null ? [] : [{ startedAt, endedAt }];
     })
     : [];
+  const normalizeShootings = (input: unknown): Shooting[] => Array.isArray(input) ? input.filter(isRecord).flatMap((shot) => {
+    const startedAt = finiteOrNull(shot.startedAt);
+    if (startedAt === null) return [];
+    const hits = Array.isArray(shot.hits) ? shot.hits.slice(0, 5).map(Boolean) : [];
+    return [{ startedAt, endedAt: finiteOrNull(shot.endedAt), hits: [...hits, ...Array(Math.max(0, 5 - hits.length)).fill(false)] }];
+  }) : [];
+  const normalizeSnapshot = (input: unknown): ParticipantSnapshot | null => {
+    if (!isRecord(input)) return null;
+    return {
+      scheduledStartAt: finiteOrNull(input.scheduledStartAt),
+      startAt: finiteOrNull(input.startAt),
+      finishAt: finiteOrNull(input.finishAt),
+      waits: periods(input.waits),
+      shootings: normalizeShootings(input.shootings),
+    };
+  };
+  const eventTypes: ParticipantEventType[] = ['start', 'shooting-start', 'shooting-end', 'shot', 'wait-start', 'wait-end', 'finish'];
 
   const participants: Participant[] = value.participants.flatMap((item) => {
     if (!isRecord(item) || typeof item.name !== 'string') return [];
-    const shootings = periods(item.shootings);
+    const shootings = normalizeShootings(item.shootings);
+    const startAt = finiteOrNull(item.startAt);
+    const scheduledStartAt = finiteOrNull(item.scheduledStartAt);
+    const events: ParticipantEvent[] = Array.isArray(item.events) ? item.events.filter(isRecord).flatMap((event) => {
+      const at = finiteOrNull(event.at);
+      const before = normalizeSnapshot(event.before);
+      if (at === null || !eventTypes.includes(event.type as ParticipantEventType) || !before) return [];
+      return [{
+        id: makeId(),
+        type: event.type as ParticipantEventType,
+        at,
+        shootingIndex: Number.isInteger(event.shootingIndex) ? Number(event.shootingIndex) : undefined,
+        shotIndex: Number.isInteger(event.shotIndex) ? Number(event.shotIndex) : undefined,
+        hit: typeof event.hit === 'boolean' ? event.hit : undefined,
+        before,
+      }];
+    }) : [];
     return [{
       id: makeId(),
       name: item.name,
       bib: typeof item.bib === 'string' ? item.bib : '',
-      startAt: finiteOrNull(item.startAt),
+      scheduledStartAt,
+      startAt,
       finishAt: finiteOrNull(item.finishAt),
-      splits: Array.isArray(item.splits) ? item.splits.filter((split): split is number => typeof split === 'number' && Number.isFinite(split)) : [],
       waits: periods(item.waits),
       shootings,
+      events,
     }];
   });
 
@@ -185,6 +338,7 @@ function normalizeImportedRace(value: unknown): Race | null {
     name: value.name,
     mode: value.mode,
     shootingCount,
+    intervalSeconds,
     createdAt: finiteOrNull(value.createdAt) ?? Date.now(),
     startedAt: finiteOrNull(value.startedAt),
     endedAt: finiteOrNull(value.endedAt),
@@ -201,9 +355,12 @@ export default function App() {
   const [raceName, setRaceName] = useState('');
   const [mode, setMode] = useState<RaceMode>('interval');
   const [shootingCount, setShootingCount] = useState(2);
+  const [intervalSeconds, setIntervalSeconds] = useState(60);
   const [draftName, setDraftName] = useState('');
   const [draftBib, setDraftBib] = useState('');
   const [refreshingApp, setRefreshingApp] = useState(false);
+  const [eventMenuOpen, setEventMenuOpen] = useState<Record<string, boolean>>({});
+  const autoStartedRef = useRef(new Set<string>());
   const importInput = useRef<HTMLInputElement>(null);
   const t = copy[language];
   const selectedRace = useMemo(() => races.find((race) => race.id === selectedRaceId) ?? null, [races, selectedRaceId]);
@@ -216,6 +373,27 @@ export default function App() {
     const timer = window.setInterval(() => setNow(Date.now()), 100);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    races.forEach((race) => {
+      if (race.mode !== 'interval' || !race.startedAt || race.endedAt) return;
+      const due = race.participants.filter((participant) => {
+        const startKey = `${race.id}:${participant.id}:${participant.scheduledStartAt}`;
+        return participant.scheduledStartAt !== null && participant.scheduledStartAt <= now && !participant.startAt && !participant.finishAt && !autoStartedRef.current.has(startKey);
+      });
+      if (!due.length) return;
+      due.forEach((participant) => autoStartedRef.current.add(`${race.id}:${participant.id}:${participant.scheduledStartAt}`));
+      due.forEach(() => playStartBeep());
+      updateRace(race.id, (currentRace) => ({
+        ...currentRace,
+        participants: currentRace.participants.map((participant) => {
+          if (!due.some((item) => item.id === participant.id) || participant.startAt || participant.finishAt || participant.scheduledStartAt === null) return participant;
+          const startAt = participant.scheduledStartAt;
+          return { ...participant, startAt, events: addParticipantEvent(participant, 'start', startAt) };
+        }),
+      }));
+    });
+  }, [now, races]);
 
   useEffect(() => {
     const wakeLock = (navigator as Navigator & { wakeLock?: ScreenWakeLock }).wakeLock;
@@ -284,7 +462,7 @@ export default function App() {
     if (!name || !selectedRace || selectedRace.startedAt) return;
     const participant: Participant = {
       id: makeId(), name, bib: draftBib.trim() || String(selectedRace.participants.length + 1),
-      startAt: null, finishAt: null, splits: [], waits: [], shootings: [],
+      scheduledStartAt: null, startAt: null, finishAt: null, waits: [], shootings: [], events: [],
     };
     updateRace(selectedRace.id, (race) => ({ ...race, participants: [...race.participants, participant] }));
     setDraftName('');
@@ -295,7 +473,7 @@ export default function App() {
     event.preventDefault();
     const race: Race = {
       id: makeId(), name: raceName.trim() || `${new Date().toLocaleDateString(language === 'sv' ? 'sv-SE' : 'en-US')}`,
-      mode, shootingCount, createdAt: Date.now(), startedAt: null, endedAt: null, participants: [],
+      mode, shootingCount, intervalSeconds, createdAt: Date.now(), startedAt: null, endedAt: null, participants: [],
     };
     setRaces((current) => [race, ...current]);
     setSelectedRaceId(race.id);
@@ -311,22 +489,29 @@ export default function App() {
       ...current,
       startedAt: timestamp,
       participants: current.mode === 'mass'
-        ? current.participants.map((participant) => ({ ...participant, startAt: timestamp }))
-        : current.participants,
+        ? current.participants.map((participant) => ({
+          ...participant, scheduledStartAt: null, startAt: timestamp,
+          events: addParticipantEvent(participant, 'start', timestamp),
+        }))
+        : current.participants.map((participant, index) => {
+          const scheduledStartAt = timestamp + index * current.intervalSeconds * 1000;
+          if (index > 0) return { ...participant, scheduledStartAt };
+          return { ...participant, scheduledStartAt, startAt: timestamp, events: addParticipantEvent(participant, 'start', timestamp) };
+        }),
     }));
   }
 
   function startParticipant(race: Race, participant: Participant) {
-    if (race.endedAt || participant.startAt || participant.finishAt) return;
-    if (!race.startedAt) updateRace(race.id, (current) => ({ ...current, startedAt: Date.now() }));
+    if (race.endedAt || participant.startAt || participant.finishAt || participant.scheduledStartAt !== null) return;
+    const timestamp = Date.now();
     playStartBeep();
-    updateParticipant(race.id, participant.id, (current) => ({ ...current, startAt: Date.now() }));
-  }
-
-  function addSplit(race: Race, participant: Participant) {
-    if (!participant.startAt || participant.finishAt || participant.waits.some((wait) => !wait.endedAt)) return;
-    const split = officialElapsed(participant, Date.now());
-    updateParticipant(race.id, participant.id, (current) => ({ ...current, splits: [...current.splits, split] }));
+    updateRace(race.id, (current) => ({
+      ...current,
+      startedAt: current.startedAt ?? timestamp,
+      participants: current.participants.map((item) => item.id === participant.id
+        ? { ...item, startAt: timestamp, events: addParticipantEvent(item, 'start', timestamp) }
+        : item),
+    }));
   }
 
   function finishParticipant(race: Race, participant: Participant) {
@@ -338,6 +523,7 @@ export default function App() {
           finishAt: timestamp,
           waits: item.waits.map((wait) => wait.endedAt ? wait : { ...wait, endedAt: timestamp }),
           shootings: item.shootings.map((shot) => shot.endedAt ? shot : { ...shot, endedAt: timestamp }),
+          events: addParticipantEvent(item, 'finish', timestamp),
         }
         : item);
       const allFinished = participants.length > 0 && participants.every((item) => item.startAt && item.finishAt);
@@ -354,6 +540,7 @@ export default function App() {
       waits: active
         ? current.waits.map((wait) => wait.endedAt ? wait : { ...wait, endedAt: timestamp })
         : [...current.waits, { startedAt: timestamp, endedAt: null }],
+      events: addParticipantEvent(current, active ? 'wait-end' : 'wait-start', timestamp),
     }));
   }
 
@@ -366,7 +553,42 @@ export default function App() {
       ...current,
       shootings: active
         ? current.shootings.map((shot) => shot.endedAt ? shot : { ...shot, endedAt: timestamp })
-        : [...current.shootings, { startedAt: timestamp, endedAt: null }],
+        : [...current.shootings, { startedAt: timestamp, endedAt: null, hits: Array(5).fill(false) }],
+      events: addParticipantEvent(current, active ? 'shooting-end' : 'shooting-start', timestamp, {
+        shootingIndex: active ? current.shootings.length - 1 : current.shootings.length,
+      }),
+    }));
+  }
+
+  function toggleHit(race: Race, participant: Participant, shootingIndex: number, shotIndex: number) {
+    const shooting = participant.shootings[shootingIndex];
+    if (!shooting || shooting.endedAt || participant.finishAt) return;
+    const timestamp = Date.now();
+    updateParticipant(race.id, participant.id, (current) => {
+      const currentShooting = current.shootings[shootingIndex];
+      const hit = !currentShooting.hits[shotIndex];
+      return {
+        ...current,
+        shootings: current.shootings.map((item, index) => index === shootingIndex
+          ? { ...item, hits: item.hits.map((value, hitIndex) => hitIndex === shotIndex ? hit : value) }
+          : item),
+        events: addParticipantEvent(current, 'shot', timestamp, { shootingIndex, shotIndex, hit }),
+      };
+    });
+  }
+
+  function undoLastEvent(race: Race, participant: Participant) {
+    const lastEvent = participant.events.at(-1);
+    if (!lastEvent || !window.confirm(t.undoConfirm)) return;
+    if (lastEvent.type === 'start' && participant.scheduledStartAt !== null) {
+      autoStartedRef.current.delete(`${race.id}:${participant.id}:${participant.scheduledStartAt}`);
+    }
+    updateRace(race.id, (current) => ({
+      ...current,
+      endedAt: lastEvent.type === 'finish' ? null : current.endedAt,
+      participants: current.participants.map((item) => item.id === participant.id
+        ? { ...item, ...lastEvent.before, scheduledStartAt: lastEvent.type === 'start' ? null : lastEvent.before.scheduledStartAt, events: item.events.slice(0, -1) }
+        : item),
     }));
   }
 
@@ -383,6 +605,13 @@ export default function App() {
           officialTimeMs: officialElapsed(participant, participant.finishAt ?? race.endedAt ?? Date.now()),
           waitTimeMs: completedDuration(participant.waits, participant.finishAt ?? race.endedAt ?? Date.now()),
           shootingTimeMs: completedDuration(participant.shootings, participant.finishAt ?? race.endedAt ?? Date.now()),
+          hits: totalHits(participant),
+          segments: getRaceSegments(participant, participant.finishAt ?? race.endedAt ?? Date.now(), t),
+          shootings: participant.shootings.map((shooting) => ({
+            hits: shooting.hits.filter(Boolean).length,
+            misses: shooting.hits.filter((hit) => !hit).length,
+            shootingTimeMs: durationExcludingWait(participant, shooting.startedAt, shooting.endedAt ?? race.endedAt ?? Date.now()),
+          })),
         }))
         .sort((left, right) => left.officialTimeMs - right.officialTimeMs),
     };
@@ -427,12 +656,15 @@ export default function App() {
     updateRace(race.id, (current) => ({
       ...current,
       endedAt: timestamp,
-      participants: current.participants.map((participant) => participant.startAt && !participant.finishAt
+      participants: current.participants.map((participant) => participant.scheduledStartAt !== null && !participant.startAt
+        ? { ...participant, scheduledStartAt: null }
+        : participant.startAt && !participant.finishAt
         ? {
           ...participant,
           finishAt: timestamp,
           waits: participant.waits.map((wait) => wait.endedAt ? wait : { ...wait, endedAt: timestamp }),
           shootings: participant.shootings.map((shot) => shot.endedAt ? shot : { ...shot, endedAt: timestamp }),
+          events: addParticipantEvent(participant, 'finish', timestamp),
         }
         : participant),
     }));
@@ -449,7 +681,7 @@ export default function App() {
     if (!window.confirm(t.resetConfirm)) return;
     updateRace(race.id, (current) => ({
       ...current, startedAt: null, endedAt: null,
-      participants: current.participants.map((participant) => ({ ...participant, startAt: null, finishAt: null, splits: [], waits: [], shootings: [] })),
+      participants: current.participants.map((participant) => ({ ...participant, scheduledStartAt: null, startAt: null, finishAt: null, waits: [], shootings: [], events: [] })),
     }));
   }
 
@@ -466,6 +698,11 @@ export default function App() {
       window.location.reload();
     }
   }
+
+  const raceTimeline = selectedRace
+    ? selectedRace.participants.flatMap((participant) => participant.events.map((event) => ({ participant, event })))
+      .sort((left, right) => left.event.at - right.event.at)
+    : [];
 
   return (
     <main className="app-shell">
@@ -543,15 +780,48 @@ export default function App() {
                         .filter((participant) => participant.startAt)
                         .sort((left, right) => officialElapsed(left, left.finishAt ?? selectedRace.endedAt ?? now) - officialElapsed(right, right.finishAt ?? selectedRace.endedAt ?? now))
                         .map((participant, index) => (
-                          <li className="result-row" key={participant.id}>
-                            <span className="result-place">{index + 1}</span>
-                            <span className="result-name"><strong>{participant.name}</strong><small>#{participant.bib || '—'} · {participant.splits.length} {t.splitsLabel.toLowerCase()}</small></span>
-                            <span className="result-time">{formatTime(officialElapsed(participant, participant.finishAt ?? selectedRace.endedAt ?? now))}</span>
+                          <li className="result-entry" key={participant.id}>
+                            <div className="result-row">
+                              <span className="result-place">{index + 1}</span>
+                              <span className="result-name"><strong>{participant.name}</strong><small>#{participant.bib || '—'} · {t.hitsTotal}: {totalHits(participant)}</small></span>
+                              <span className="result-time">{formatTime(officialElapsed(participant, participant.finishAt ?? selectedRace.endedAt ?? now))}</span>
+                            </div>
+                            <div className="result-detail-grid">
+                              {getRaceSegments(participant, participant.finishAt ?? selectedRace.endedAt ?? now, t).map((segment, segmentIndex) => (
+                                <span className="result-segment" key={`${segment.label}-${segmentIndex}`}><small>{segment.label}</small><b>{formatTime(segment.duration)}</b></span>
+                              ))}
+                              <span className="result-segment"><small>{t.waitTime}</small><b>{formatTime(completedDuration(participant.waits, participant.finishAt ?? selectedRace.endedAt ?? now))}</b></span>
+                              <span className="result-segment"><small>{t.shootingTime}</small><b>{formatTime(shootingDuration(participant, participant.finishAt ?? selectedRace.endedAt ?? now))}</b></span>
+                            </div>
+                            <details className="participant-event-menu result-event-menu" open={eventMenuOpen[participant.id] ?? false} onToggle={(event) => { const isOpen = event.currentTarget.open; setEventMenuOpen((current) => ({ ...current, [participant.id]: isOpen })); }}>
+                              <summary><MoreHorizontal size={17} />{t.undo}<span>{participant.events.length}</span></summary>
+                              {participant.events.length ? <>
+                                <ol className="participant-event-list">
+                                  {[...participant.events].reverse().map((item) => <li key={item.id}><time>{formatTime(item.at - (selectedRace.startedAt ?? item.at))}</time><span>{eventText(item, t)}</span></li>)}
+                                </ol>
+                                <button type="button" className="undo-event-button" onClick={() => undoLastEvent(selectedRace, participant)}><Undo2 size={14} />{t.undoLast}</button>
+                              </> : <p className="no-events">{t.noEvents}</p>}
+                            </details>
                           </li>
                         ))}
                     </ol>
                   ) : <p className="no-results">{t.noResults}</p>}
                   <button className="button button-lime results-export" onClick={() => exportRace(selectedRace)}><Download size={16} />{t.export}</button>
+                </section>
+              )}
+
+              {raceTimeline.length > 0 && (
+                <section className="race-timeline" aria-labelledby="timeline-title">
+                  <div className="timeline-heading"><History size={17} /><h3 id="timeline-title">{t.timeline}</h3></div>
+                  <ol className="timeline-list">
+                    {raceTimeline.map(({ participant, event }) => (
+                      <li key={event.id}>
+                        <time>{formatTime(event.at - (selectedRace.startedAt ?? event.at))}</time>
+                        <span className="timeline-dot" />
+                        <span><strong>{participant.name}</strong> · {eventText(event, t)}</span>
+                      </li>
+                    ))}
+                  </ol>
                 </section>
               )}
 
@@ -563,53 +833,72 @@ export default function App() {
                   const isWaiting = participant.waits.some((wait) => !wait.endedAt);
                   const isShooting = participant.shootings.some((shot) => !shot.endedAt);
                   const waitMs = completedDuration(participant.waits, now);
-                  const shootingMs = completedDuration(participant.shootings, now);
+                  const shootingMs = shootingDuration(participant, now);
                   const totalMs = officialElapsed(participant, now);
+                  const countdownActive = !participant.startAt && participant.scheduledStartAt !== null;
                   const canEditLineup = !selectedRace.startedAt;
                   return (
                     <article className={`participant-card ${isRunning ? 'participant-running' : ''} ${participant.finishAt ? 'participant-finished' : ''}`} key={participant.id}>
                       <div className="participant-topline">
                         <div className="participant-identity">
                           <span className="bib-number">{participant.bib || String(index + 1).padStart(2, '0')}</span>
-                          <div><h3>{participant.name}</h3><span className="participant-state">{participant.finishAt ? t.finished : isWaiting ? t.activeWait : isShooting ? t.activeShoot : isRunning ? t.live : t.ready}</span></div>
+                          <div><h3>{participant.name}</h3><span className="participant-state">{participant.finishAt ? t.finished : isWaiting ? t.activeWait : isShooting ? t.activeShoot : isRunning ? t.live : countdownActive ? `${t.startCountdown} ${formatCountdown(participant.scheduledStartAt! - now)}` : t.ready}</span></div>
                         </div>
                         {canEditLineup ? <button className="tiny-icon-button" onClick={() => updateRace(selectedRace.id, (race) => ({ ...race, participants: race.participants.filter((item) => item.id !== participant.id) }))} title={t.deleteParticipant} aria-label={t.deleteParticipant}><X size={16} /></button> : <span className={`runner-light ${isRunning ? 'light-live' : ''}`} />}
                       </div>
 
                       <div className="time-strip">
-                        <div className="primary-time"><span>{t.total}</span><strong>{participant.startAt ? formatTime(totalMs) : '00:00.0'}</strong></div>
+                        <div className="primary-time"><span>{countdownActive ? t.startCountdown : t.total}</span><strong>{countdownActive ? formatCountdown(participant.scheduledStartAt! - now) : participant.startAt ? formatTime(totalMs) : '00:00.0'}</strong></div>
                         <div className="time-detail"><span>{t.elapsed}</span><b>{participant.startAt ? formatTime(Math.max(0, (participant.finishAt ?? now) - participant.startAt)) : '—'}</b></div>
                         <div className="time-detail"><span>{t.waitDeducted}</span><b className={waitMs ? 'lime-text' : ''}>−{formatTime(waitMs)}</b></div>
                       </div>
 
                       <div className="participant-stats">
                         <div className="stat-title"><Target size={14} />{t.shootingTime}<b>{formatTime(shootingMs)}</b></div>
-                        <div className="shot-dots" aria-label={`${participant.shootings.length} / ${selectedRace.shootingCount} ${t.shooting}`}>
-                          {Array.from({ length: selectedRace.shootingCount }, (_, shotIndex) => {
-                            const shot = participant.shootings[shotIndex];
-                            return <span key={shotIndex} className={`shot-dot ${shot ? 'shot-done' : ''} ${shot && !shot.endedAt ? 'shot-active' : ''}`} title={`${t.shot} ${shotIndex + 1}`} />;
-                          })}
-                          {participant.shootings.length > selectedRace.shootingCount && <span className="extra-shots">+{participant.shootings.length - selectedRace.shootingCount}</span>}
-                        </div>
-                        <div className="stat-title splits-title"><Flag size={14} />{t.splitsLabel}<div className="split-values">{participant.splits.length ? participant.splits.map((split, splitIndex) => <span key={`${split}-${splitIndex}`}>{t.lap} {splitIndex + 1} <b>{formatTime(split)}</b></span>) : <i>—</i>}</div></div>
+                        <div className="hit-summary">{t.hitsTotal}: <strong>{totalHits(participant)}</strong></div>
+                        {participant.shootings.map((shooting, shootingIndex) => (
+                          <div className="shooting-round" key={`${shooting.startedAt}-${shootingIndex}`}>
+                            <span className="shooting-round-label">{t.shooting} {shootingIndex + 1}</span>
+                            <div className="shot-targets" aria-label={`${t.shooting} ${shootingIndex + 1}: ${shooting.hits.filter(Boolean).length} / 5 ${t.hits}`}>
+                              {shooting.hits.map((hit, shotIndex) => (
+                                <button type="button" className={`shot-target ${hit ? 'target-hit' : ''}`} key={shotIndex}
+                                  disabled={Boolean(shooting.endedAt || participant.finishAt)}
+                                  aria-label={`${t.shot} ${shotIndex + 1}: ${hit ? t.eventShotHit : t.eventShotMiss}`}
+                                  aria-pressed={hit} onClick={() => toggleHit(selectedRace, participant, shootingIndex, shotIndex)}>
+                                  {hit ? <Check size={15} /> : shotIndex + 1}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
                       </div>
 
                       <div className="card-actions">
                         {!participant.startAt ? (
-                          selectedRace.mode === 'interval' && selectedRace.startedAt
+                          selectedRace.mode === 'interval' && selectedRace.startedAt && !participant.scheduledStartAt && !participant.finishAt
                             ? <button className="button button-primary action-wide" onClick={() => startParticipant(selectedRace, participant)}><Play size={16} fill="currentColor" />{t.start}</button>
                             : null
                         ) : !participant.finishAt && (
                           <>
-                            <button className="button button-muted" onClick={() => addSplit(selectedRace, participant)} disabled={isWaiting}><Flag size={15} />{t.split}</button>
                             <button className={`button ${isShooting ? 'button-amber' : 'button-muted'}`} onClick={() => toggleShooting(selectedRace, participant)} disabled={!isShooting && participant.shootings.length >= selectedRace.shootingCount}><Target size={15} />{isShooting ? t.endShooting : t.shooting}</button>
                             <button className={`button ${isWaiting ? 'button-waiting' : 'button-muted'}`} onClick={() => toggleWait(selectedRace, participant)}><Pause size={15} />{isWaiting ? t.endWait : t.wait}</button>
                             <button className="button button-finish" onClick={() => finishParticipant(selectedRace, participant)}><CircleStop size={16} />{t.stop}</button>
                           </>
                         )}
                         {participant.finishAt && <span className="finish-stamp"><Check size={15} />{t.finished}</span>}
+                        {!participant.startAt && selectedRace.mode === 'interval' && selectedRace.startedAt && !participant.finishAt && <span className="mass-ready"><Radio size={14} />{countdownActive ? formatCountdown(participant.scheduledStartAt! - now) : t.ready}</span>}
                         {!participant.startAt && selectedRace.mode === 'mass' && !participant.finishAt && <span className="mass-ready"><Radio size={14} />{t.startMass}</span>}
                       </div>
+
+                      <details className="participant-event-menu" open={eventMenuOpen[participant.id] ?? false} onToggle={(event) => { const isOpen = event.currentTarget.open; setEventMenuOpen((current) => ({ ...current, [participant.id]: isOpen })); }}>
+                        <summary><MoreHorizontal size={17} />{t.undo}<span>{participant.events.length}</span></summary>
+                        {participant.events.length ? <>
+                          <ol className="participant-event-list">
+                            {[...participant.events].reverse().map((item) => <li key={item.id}><time>{formatTime(item.at - (selectedRace.startedAt ?? item.at))}</time><span>{eventText(item, t)}</span></li>)}
+                          </ol>
+                          <button type="button" className="undo-event-button" onClick={() => undoLastEvent(selectedRace, participant)}><Undo2 size={14} />{t.undoLast}</button>
+                        </> : <p className="no-events">{t.noEvents}</p>}
+                      </details>
                     </article>
                   );
                 })}
@@ -675,6 +964,7 @@ export default function App() {
               <button type="button" className={mode === 'interval' ? 'mode-selected' : ''} onClick={() => setMode('interval')}><TimerReset size={17} /><span>{t.interval}</span></button>
               <button type="button" className={mode === 'mass' ? 'mode-selected' : ''} onClick={() => setMode('mass')}><Radio size={17} /><span>{t.mass}</span></button>
             </div></div>
+            {mode === 'interval' && <label className="form-label shooting-select">{t.intervalSeconds}<input type="number" min="1" max="3600" step="1" value={intervalSeconds} onChange={(event) => setIntervalSeconds(Math.max(1, Number(event.target.value) || 1))} /></label>}
             <label className="form-label shooting-select">{t.shootingCount}<select value={shootingCount} onChange={(event) => setShootingCount(Number(event.target.value))}>{[1, 2, 3, 4, 5, 6].map((count) => <option value={count} key={count}>{count}</option>)}</select></label>
             <div className="modal-actions"><button type="button" className="button button-muted" onClick={() => setShowNewRace(false)}>{t.cancel}</button><button className="button button-lime" type="submit"><Plus size={16} />{t.createRace}</button></div>
           </form>

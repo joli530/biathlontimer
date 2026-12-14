@@ -8,6 +8,10 @@ A mobile-first, offline-capable biathlon timer built with React, TypeScript, and
 - Participant cards with individual start, finish, split, shooting, and target-wait controls.
 - Official elapsed time subtracts recorded target-wait periods; raw elapsed, wait, shooting, and split times remain available.
 - Configurable shooting-bout count per race.
+- Configurable interval between interval starts, with negative countdowns and automatic start beeps.
+- Five individual hit/miss targets for each shooting bout.
+- Race event timeline, per-participant event history and undo-last-event controls.
+- Final results include ski-leg and shooting times, wait duration, and hit totals.
 - Explicitly end a race and review a sorted final results list.
 - Requests a screen wake lock during an active race when the browser supports it.
 - Swedish and English interface.
