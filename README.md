@@ -26,6 +26,10 @@ Requires Node.js 20 or newer.
 
 Deploy the production build to an HTTPS host, open the site in Safari on the iPhone, then choose **Share → Add to Home Screen**. Launch the installed app once while online so its service worker can cache the app shell; race records are kept on that iPhone and are not synced to other devices. The app requests a screen wake lock while a race is active where supported, but iOS may still suspend timers if the app is backgrounded, so keep it foregrounded during a race.
 
+## Publish on GitHub Pages
+
+The repository includes a GitHub Actions workflow that builds and deploys `main` to Pages at `https://joli530.github.io/biathlontimer/`. In the repository's **Settings → Pages**, set the build/deployment source to **GitHub Actions**. Push to `main` (or run the workflow manually from the Actions tab); the site URL appears in the Pages deployment environment when the workflow finishes. The first deployment may take a few minutes.
+
 ## Timing notes
 
 A start beep is played on race start and on each interval participant's start. Shooting bouts can be started and ended on the participant card. Use **Target wait** while a participant is held for an occupied target; end that wait when the target is free. The full wait duration is deducted from the official time. Splits are recorded in official time, excluding completed waits.
