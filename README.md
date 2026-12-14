@@ -1,0 +1,30 @@
+# Nordic Split — Biathlon Timer
+
+A mobile-first, offline-capable biathlon timer built with React, TypeScript, and Vite. Races and timing data are stored on the device in `localStorage`.
+
+## Features
+
+- Interval and mass-start race formats with an audible start signal.
+- Participant cards with individual start, finish, split, shooting, and target-wait controls.
+- Official elapsed time subtracts recorded target-wait periods; raw elapsed, wait, shooting, and split times remain available.
+- Configurable shooting-bout count per race.
+- Swedish and English interface.
+- Export a race and its timing detail as JSON.
+- PWA service worker for offline use after the first visit/install.
+
+## Run locally
+
+Requires Node.js 20 or newer.
+
+1. Install dependencies with `npm install`.
+2. Start the development server with `npm run dev -- --host 0.0.0.0`.
+3. Open the local address shown by Vite.
+4. Check the production bundle with `npm run build`.
+
+## Install on iPhone
+
+Deploy the production build to an HTTPS host, open the site in Safari on the iPhone, then choose **Share → Add to Home Screen**. Launch the installed app once while online so its service worker can cache the app shell; race records are kept on that iPhone and are not synced to other devices. iOS may suspend timers when the app is backgrounded, so keep the screen awake and the app foregrounded during a race.
+
+## Timing notes
+
+A start beep is played on race start and on each interval participant's start. Shooting bouts can be started and ended on the participant card. Use **Target wait** while a participant is held for an occupied target; end that wait when the target is free. The full wait duration is deducted from the official time. Splits are recorded in official time, excluding completed waits.
