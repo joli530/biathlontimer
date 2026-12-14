@@ -28,7 +28,7 @@ Deploy the production build to an HTTPS host, open the site in Safari on the iPh
 
 ## Publish on GitHub Pages
 
-The repository includes a GitHub Actions workflow that builds and deploys `main` to Pages at `https://joli530.github.io/biathlontimer/`. In the repository's **Settings → Pages**, set the build/deployment source to **GitHub Actions**. Push to `main` (or run the workflow manually from the Actions tab); the site URL appears in the Pages deployment environment when the workflow finishes. The first deployment may take a few minutes.
+The repository includes a GitHub Actions workflow that builds `main` and publishes the generated site to the `gh-pages` branch. In the repository's **Settings → Pages**, select **Deploy from a branch**, choose `gh-pages` and the `/ (root)` folder, then save. The site is served at `https://joli530.github.io/biathlontimer/`. Future pushes to `main` rebuild and update `gh-pages`; the first deployment may take a few minutes.
 
 ## Timing notes
 
