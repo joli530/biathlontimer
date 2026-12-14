@@ -1,0 +1,1 @@
+{"name":"Nordic Split — Biathlon Timer","short_name":"Nordic Split","description":"Offline-ready biathlon race timing.","start_url":"./","display":"standalone","background_color":"#101a16","theme_color":"#101a16","lang":"en","scope":"./","orientation":"portrait","icons":[{"src":"biathlon-mark.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
