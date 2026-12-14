@@ -28,6 +28,12 @@ type Race = {
   participants: Participant[];
 };
 type Language = 'en' | 'sv';
+type ScreenWakeLock = {
+  request: (type: 'screen') => Promise<{
+    release: () => Promise<void>;
+    addEventListener: (type: 'release', listener: () => void) => void;
+  }>;
+};
 
 const STORAGE_KEY = 'nordic-split-races-v1';
 const LANGUAGE_KEY = 'nordic-split-language';
@@ -142,11 +148,55 @@ export default function App() {
   const [draftName, setDraftName] = useState('');
   const [draftBib, setDraftBib] = useState('');
   const t = copy[language];
+  const selectedRace = useMemo(() => races.find((race) => race.id === selectedRaceId) ?? null, [races, selectedRaceId]);
+  const raceIsActive = Boolean(selectedRace?.startedAt && selectedRace.participants.some((participant) => !participant.finishAt));
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 100);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const wakeLock = (navigator as Navigator & { wakeLock?: ScreenWakeLock }).wakeLock;
+    if (!raceIsActive || !wakeLock) return;
+
+    let activeLock: Awaited<ReturnType<ScreenWakeLock['request']>> | null = null;
+    let requesting = false;
+    let disposed = false;
+
+    const acquire = async () => {
+      if (disposed || requesting || activeLock || document.visibilityState !== 'visible') return;
+      requesting = true;
+      try {
+        const lock = await wakeLock.request('screen');
+        if (disposed) {
+          await lock.release();
+          return;
+        }
+        activeLock = lock;
+        lock.addEventListener('release', () => {
+          activeLock = null;
+          if (document.visibilityState === 'visible') void acquire();
+        });
+      } catch {
+        // Screen wake lock is optional and may be denied by the browser.
+      } finally {
+        requesting = false;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void acquire();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    void acquire();
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (activeLock) void activeLock.release().catch(() => undefined);
+    };
+  }, [raceIsActive]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(races));
@@ -156,9 +206,6 @@ export default function App() {
     localStorage.setItem(LANGUAGE_KEY, language);
     document.documentElement.lang = language;
   }, [language]);
-
-  const selectedRace = useMemo(() => races.find((race) => race.id === selectedRaceId) ?? null, [races, selectedRaceId]);
-  const raceIsActive = Boolean(selectedRace?.startedAt && selectedRace.participants.some((participant) => !participant.finishAt));
 
   function updateRace(id: string, transform: (race: Race) => Race) {
     setRaces((current) => current.map((race) => race.id === id ? transform(race) : race));

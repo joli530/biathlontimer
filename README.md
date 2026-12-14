@@ -8,6 +8,7 @@ A mobile-first, offline-capable biathlon timer built with React, TypeScript, and
 - Participant cards with individual start, finish, split, shooting, and target-wait controls.
 - Official elapsed time subtracts recorded target-wait periods; raw elapsed, wait, shooting, and split times remain available.
 - Configurable shooting-bout count per race.
+- Requests a screen wake lock during an active race when the browser supports it.
 - Swedish and English interface.
 - Export a race and its timing detail as JSON.
 - PWA service worker for offline use after the first visit/install.
@@ -23,7 +24,7 @@ Requires Node.js 20 or newer.
 
 ## Install on iPhone
 
-Deploy the production build to an HTTPS host, open the site in Safari on the iPhone, then choose **Share → Add to Home Screen**. Launch the installed app once while online so its service worker can cache the app shell; race records are kept on that iPhone and are not synced to other devices. iOS may suspend timers when the app is backgrounded, so keep the screen awake and the app foregrounded during a race.
+Deploy the production build to an HTTPS host, open the site in Safari on the iPhone, then choose **Share → Add to Home Screen**. Launch the installed app once while online so its service worker can cache the app shell; race records are kept on that iPhone and are not synced to other devices. The app requests a screen wake lock while a race is active where supported, but iOS may still suspend timers if the app is backgrounded, so keep it foregrounded during a race.
 
 ## Timing notes
 
