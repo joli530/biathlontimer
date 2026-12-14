@@ -252,7 +252,7 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 
 @media (max-width: 700px) {
   .input-wrap input, .form-label > input, .form-label > select { font-size: 16px; }
-  .app-shell { width: 100%; padding: 0 12px calc(22px + env(safe-area-inset-bottom)); overflow-x: clip; }
+  .app-shell { width: 100%; padding: calc(env(safe-area-inset-top) + 6px) 12px calc(22px + env(safe-area-inset-bottom)); overflow-x: clip; }
   .topbar { height: 54px; }
   .brand { gap: 8px; }
   .brand-mark { width: 29px; height: 29px; }
